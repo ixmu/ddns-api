@@ -1,173 +1,142 @@
 # ============================================================
 # AliDNS DDNS 更新脚本
-# 适用于 RouterOS v7
+# RouterOS v7
 #
-# dnsType 设置：
-#   A     更新 IPv4 解析
-#   AAAA  更新 IPv6 解析
+# dnsType:
+#   A     更新IPv4记录
+#   AAAA  更新IPv6记录
 #
-# 接口返回示例：
+# API响应示例：
 #   状态码：0 —— A记录更新成功>1.1.1.1
 #   状态码：0 —— AAAA记录无变化，DDNS无需更新
 # ============================================================
 
-# ------------------------------------------------------------
-# 阿里云 AccessKey
-# ------------------------------------------------------------
-
+# 阿里云AccessKey
 :local id "新的AccessKeyId"
 :local secret "新的AccessKeySecret"
 
-# ------------------------------------------------------------
-# 域名配置
-# ------------------------------------------------------------
-
+# 域名设置
 :local domain "77bx.com"
 :local record "www"
 
-# 选择解析类型：A 或 AAAA
+# 记录类型：只能填写A或者AAAA
 :local dnsType "AAAA"
 
-# ------------------------------------------------------------
-# 网络接口
-#
-# IPv4 和 IPv6 可以使用不同接口。
-# 如果都位于 pppoe-out1，可以填写相同名称。
-# ------------------------------------------------------------
-
+# IPv4和IPv6所在的接口
 :local ipv4Interface "pppoe-out1"
 :local ipv6Interface "pppoe-out1"
 
-# ------------------------------------------------------------
-# DDNS 接口
-# 必须使用 HTTPS，PHP 接口只接受 POST。
-# ------------------------------------------------------------
-
+# DDNS接口地址
 :local apiUrl "https://api.77bx.com/alidns/"
 
-# 保存本次获取到的地址
+# 保存当前获取到的IP
 :local currentIp ""
 
 # ============================================================
 # 检查记录类型
 # ============================================================
 
-:set dnsType [:toupper $dnsType]
-
 :if (($dnsType != "A") && ($dnsType != "AAAA")) do={
-    :log error ("AliDNS：不支持的记录类型 " . $dnsType . "，只允许A或AAAA")
+    :log error ("AliDNS：记录类型配置错误，只支持A或AAAA，当前值=" . $dnsType)
     :error "AliDNS记录类型错误"
 }
 
 # ============================================================
-# 获取 IPv4 地址
+# 获取IPv4地址
 # ============================================================
 
 :if ($dnsType = "A") do={
 
-    :local addressIds [
-        /ip address find where \
-        interface=$ipv4Interface and \
-        disabled=no and \
-        invalid=no
-    ]
+    :local ipv4Ids [/ip address find where interface=$ipv4Interface]
 
-    :if ([:len $addressIds] = 0) do={
-        :log error (
-            "AliDNS：接口 " . $ipv4Interface .
-            " 没有可用IPv4地址"
-        )
+    :if ([:len $ipv4Ids] = 0) do={
+        :log error ("AliDNS：接口没有IPv4地址，接口=" . $ipv4Interface)
         :error "没有可用IPv4地址"
     }
 
-    :local addressId [:pick $addressIds 0]
-    :local addressWithPrefix [
-        /ip address get $addressId address
-    ]
+    :foreach addressId in=$ipv4Ids do={
 
-    # 删除 /32、/24 等网络前缀
-    :local slashPosition [:find $addressWithPrefix "/"]
+        :if ([:len $currentIp] = 0) do={
 
-    :if ($slashPosition != nil) do={
-        :set currentIp [
-            :pick $addressWithPrefix 0 $slashPosition
-        ]
-    } else={
-        :set currentIp $addressWithPrefix
-    }
-}
+            :local disabled [/ip address get $addressId disabled]
+            :local invalid [/ip address get $addressId invalid]
 
-# ============================================================
-# 获取 IPv6 地址
-# ============================================================
+            :if (($disabled = false) && ($invalid = false)) do={
 
-:if ($dnsType = "AAAA") do={
+                :local addressWithPrefix [/ip address get $addressId address]
+                :local slashPosition [:find $addressWithPrefix "/"]
 
-    /*
-     * 遍历接口上的IPv6地址，选择第一个非fe80链路本地地址。
-     * 动态IPv6、静态IPv6均可使用。
-     */
-    :foreach addressId in=[
-        /ipv6 address find where \
-        interface=$ipv6Interface and \
-        disabled=no and \
-        invalid=no
-    ] do={
-
-        :local candidate [
-            /ipv6 address get $addressId address
-        ]
-
-        # 删除 /64 等网络前缀
-        :local slashPosition [:find $candidate "/"]
-
-        :if ($slashPosition != nil) do={
-            :set candidate [
-                :pick $candidate 0 $slashPosition
-            ]
-        }
-
-        /*
-         * 排除：
-         *   fe80::/10 链路本地地址
-         *   空地址
-         *
-         * currentIp为空时才赋值，确保选择第一个合适地址。
-         */
-        :if (
-            ([:len $currentIp] = 0) &&
-            ([:len $candidate] > 0) &&
-            ([:pick $candidate 0 4] != "fe80")
-        ) do={
-            :set currentIp $candidate
+                :if ($slashPosition != nil) do={
+                    :set currentIp [:pick $addressWithPrefix 0 $slashPosition]
+                } else={
+                    :set currentIp $addressWithPrefix
+                }
+            }
         }
     }
 
     :if ([:len $currentIp] = 0) do={
-        :log error (
-            "AliDNS：接口 " . $ipv6Interface .
-            " 没有可用公网IPv6地址"
-        )
-        :error "没有可用IPv6地址"
+        :log error ("AliDNS：接口没有有效IPv4地址，接口=" . $ipv4Interface)
+        :error "获取IPv4地址失败"
     }
 }
 
 # ============================================================
-# 最终地址检查
+# 获取IPv6地址
+# ============================================================
+
+:if ($dnsType = "AAAA") do={
+
+    :local ipv6Ids [/ipv6 address find where interface=$ipv6Interface]
+
+    :if ([:len $ipv6Ids] = 0) do={
+        :log error ("AliDNS：接口没有IPv6地址，接口=" . $ipv6Interface)
+        :error "没有可用IPv6地址"
+    }
+
+    :foreach addressId in=$ipv6Ids do={
+
+        :if ([:len $currentIp] = 0) do={
+
+            :local disabled [/ipv6 address get $addressId disabled]
+            :local invalid [/ipv6 address get $addressId invalid]
+
+            :if (($disabled = false) && ($invalid = false)) do={
+
+                :local candidate [/ipv6 address get $addressId address]
+                :local slashPosition [:find $candidate "/"]
+
+                :if ($slashPosition != nil) do={
+                    :set candidate [:pick $candidate 0 $slashPosition]
+                }
+
+                # 排除链路本地地址fe80::/10和回环地址
+                :local ipv6Prefix [:pick $candidate 0 4]
+
+                :if (($ipv6Prefix != "fe80") && ($candidate != "::1") && ([:len $candidate] > 0)) do={
+                    :set currentIp $candidate
+                }
+            }
+        }
+    }
+
+    :if ([:len $currentIp] = 0) do={
+        :log error ("AliDNS：接口没有有效公网IPv6地址，接口=" . $ipv6Interface)
+        :error "获取IPv6地址失败"
+    }
+}
+
+# ============================================================
+# 检查最终地址
 # ============================================================
 
 :if ([:len $currentIp] = 0) do={
-    :log error (
-        "AliDNS：获取 " . $dnsType .
-        " 地址失败"
-    )
-    :error "获取IP地址失败"
+    :log error ("AliDNS：获取" . $dnsType . "记录地址失败")
+    :error "获取地址失败"
 }
 
 # ============================================================
 # 读取上次成功更新的地址
-#
-# IPv4和IPv6分别使用独立的全局变量，避免相互影响。
 # ============================================================
 
 :global aliDnsLastIPv4
@@ -184,96 +153,58 @@
 }
 
 # ============================================================
-# 判断地址是否变化
+# 地址未变化时跳过请求
 # ============================================================
 
 :if ($currentIp = $lastIp) do={
 
-    :log info (
-        "AliDNS：" . $dnsType .
-        "地址本地检测无变化，跳过请求，当前地址=" .
-        $currentIp
-    )
+    :log info ("AliDNS：" . $dnsType . "地址本地检测无变化，跳过更新，当前地址=" . $currentIp)
 
 } else={
 
     # ========================================================
-    # 构造 POST 表单数据
+    # 构造POST数据
     # ========================================================
 
-    :local postData (
-        "id=" . $id .
-        "&secret=" . $secret .
-        "&domain=" . $domain .
-        "&record=" . $record .
-        "&type=" . $dnsType .
-        "&ip=" . $currentIp
-    )
+    :local postData ("id=" . $id . "&secret=" . $secret . "&domain=" . $domain . "&record=" . $record . "&type=" . $dnsType . "&ip=" . $currentIp)
 
-    :log info (
-        "AliDNS：正在检查 " .
-        $record . "." . $domain .
-        "，类型=" . $dnsType .
-        "，目标地址=" . $currentIp
-    )
+    :log info ("AliDNS：准备更新" . $record . "." . $domain . "，类型=" . $dnsType . "，地址=" . $currentIp)
 
     # ========================================================
-    # 发送 POST 请求
+    # 发送HTTPS POST请求
     # ========================================================
 
     :local fetchResult
+    :local fetchSuccess false
 
-    :onerror fetchError in={
+    :do {
 
-        :set fetchResult [
-            /tool fetch \
-            url=$apiUrl \
-            http-method=post \
-            http-header-field="Content-Type: application/x-www-form-urlencoded" \
-            http-data=$postData \
-            check-certificate=yes \
-            output=user \
-            as-value
-        ]
+        :set fetchResult [/tool fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=yes output=user as-value]
 
-    } do={
+        :set fetchSuccess true
 
-        :log error (
-            "AliDNS：请求接口失败，错误=" .
-            $fetchError
-        )
+    } on-error={
+
+        :set fetchSuccess false
+        :log error "AliDNS：请求DDNS接口失败"
+
     }
 
     # ========================================================
-    # 处理接口响应
+    # 处理接口返回
     # ========================================================
 
-    :if ([:typeof $fetchResult] != "nil") do={
+    :if ($fetchSuccess = true) do={
 
         :local fetchStatus ($fetchResult->"status")
         :local responseData ($fetchResult->"data")
 
-        :if ($fetchStatus != "finished") do={
+        :if ($fetchStatus = "finished") do={
 
-            :log error (
-                "AliDNS：HTTP请求未完成，status=" .
-                $fetchStatus
-            )
-
-        } else={
-
-            /*
-             * 接口成功响应包含：
-             *
-             * 状态码：0
-             *
-             * 示例：
-             * 状态码：0 —— AAAA记录更新成功>2409::1
-             */
-
+            # 接口成功时返回内容包含“状态码：0”
             :if ([:find $responseData "状态码：0"] != nil) do={
 
-                # 只有接口确认成功后才保存地址
+                # 只有接口确认成功后，才记录当前地址
                 :if ($dnsType = "A") do={
                     :set aliDnsLastIPv4 $currentIp
                 }
@@ -282,22 +213,18 @@
                     :set aliDnsLastIPv6 $currentIp
                 }
 
-                :log info (
-                    "AliDNS：" . $responseData
-                )
+                :log info ("AliDNS：" . $responseData)
 
             } else={
 
-                /*
-                 * 状态码1：AccessKey、网络或阿里云API错误
-                 * 状态码2：请求方法或参数错误
-                 */
+                :log error ("AliDNS：执行失败，接口返回=" . $responseData)
 
-                :log error (
-                    "AliDNS：执行失败，接口返回=" .
-                    $responseData
-                )
             }
+
+        } else={
+
+            :log error ("AliDNS：HTTP请求未完成，status=" . $fetchStatus)
+
         }
     }
 }
