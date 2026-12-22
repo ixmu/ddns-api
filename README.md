@@ -1,8 +1,8 @@
 # DDNS Unified Console
 
-一个轻量、无框架的 PHP 统一 DDNS 管理面板和 API，将阿里云 DNS、DNSPod、华为云 DNS 接入同一个前后端入口。它适合家庭宽带、云服务器和 RouterOS 等场景，用于在公网 IP 变化后自动维护域名解析记录。
+一个轻量、无框架的 PHP 统一 DDNS API，将阿里云 DNS、DNSPod、华为云 DNS 接入同一个后端入口。它适合家庭宽带、云服务器和 RouterOS 等场景，用于在公网 IP 变化后自动维护域名解析记录。前端测试页面可以使用 WordPress 模板或其他客户端自行编写。
 
-项目提供浏览器管理页面和 JSON 接口，支持：
+项目提供 JSON 接口，GET 请求输出请求日志，POST 请求执行 DNS 更新，支持：
 
 - 阿里云 DNS、DNSPod、华为云 DNS
 - IPv4 A 记录和 IPv6 AAAA 记录
@@ -13,7 +13,7 @@
 
 ## 目录结构
 
-统一入口负责前端页面、请求校验和 provider 路由；每家 DNS 运营商的 API 签名与记录更新逻辑位于独立文件，共享 HTTP、JSON、日志和 IP 比较逻辑位于 `lib/common.php`。
+统一入口负责请求校验和 provider 路由；每家 DNS 运营商的 API 签名与记录更新逻辑位于独立文件，共享 HTTP、JSON、日志和 IP 比较逻辑位于 `lib/common.php`。
 
 ```text
 index.php
@@ -29,7 +29,7 @@ ddns.sh                    # Linux/macOS Shell 客户端
 
 ## 部署
 
-服务器需要 PHP 8.1+、cURL 扩展和 HTTPS。将 `index.php` 放到 Web 根目录，访问它即可打开管理页面。
+服务器需要 PHP 8.1+、cURL 扩展和 HTTPS。将 `index.php` 放到 Web 根目录。GET 请求仅输出纯文本请求日志，DDNS 更新通过 POST API 完成。
 
 后端接口是同一个地址：
 
@@ -103,7 +103,7 @@ DNSPod 示例：
 
 生产环境建议：
 
-1. 只使用 HTTPS，并限制管理页面的访问来源或加一层 Basic Auth / VPN。
+1. 只使用 HTTPS，并限制 API 的访问来源或加一层 Basic Auth / VPN。
 2. 为每家 DNS 服务商创建最小权限凭据，只授权目标域名的解析修改权限。
 3. 不要把真实凭据写入仓库、截图、日志或 RouterOS 的公开导出文件。
 4. 华为云默认区域是 `cn-north-4`，如果域名 Zone 在其他区域，请修改 `region` 或直接填写 `endpoint`。
