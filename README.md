@@ -114,7 +114,7 @@ DNSPod 示例：
 /tool/fetch url="https://www.ixmu.net/ddns/api.php" check-certificate=no output=user
 ```
 
-脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 默认是 `yes`，生产环境应保持开启；仅在排查证书问题时才临时改成 `no`，确认原因后恢复为 `yes`。
+脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 必须填写带引号的字符串 `"yes"` 或 `"no"`，不能填写布尔值 `true` 或 `false`，否则 `/tool/fetch` 会提示 `input does not match any value of check-certificate`。生产环境保持 `"yes"`；仅在排查证书/CA 问题时临时改为 `"no"`，确认原因后恢复为 `"yes"`。
 
 如果 Winbox 只显示“DDNS 请求失败”，请先查看 `Log` 中同一时间的 `DDNS：请求统一接口失败：...` 记录。也可以在 RouterOS 终端直接测试接口：
 

@@ -17,8 +17,9 @@
 # ============================================================
 
 :local apiUrl "https://www.ixmu.net/ddns/api.php"
-# HTTPS 证书校验。生产环境保持 yes；仅排查证书/CA 问题时临时改为 no。
-:local checkCertificate yes
+# HTTPS 证书校验。这里必须是字符串 yes/no，不能写成布尔值 true/false。
+# 生产环境保持 "yes"；仅排查证书/CA 问题时临时改为 "no"。
+:local checkCertificate "yes"
 :local provider "aliyun"
 :local domain "example.com"
 :local record "home"
@@ -60,6 +61,11 @@
 :if (($apiUrl = "") || ($domain = "") || ($record = "")) do={
     :log error "DDNS：apiUrl、domain 和 record 不能为空"
     :error "DDNS 基础配置不完整"
+}
+
+:if (($checkCertificate != "yes") && ($checkCertificate != "no")) do={
+    :log error ("DDNS：checkCertificate 只能填写 yes 或 no，当前值：" . $checkCertificate)
+    :error "DDNS checkCertificate 配置错误"
 }
 
 :local field do={
