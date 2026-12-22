@@ -178,7 +178,12 @@
 :local fetchFailed false
 
 :onerror fetchError in={
-    :set fetchResult [/tool/fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=$checkCertificate output=user as-value]
+    # 这里必须使用 yes/no 字面量，不能把布尔变量直接传给 check-certificate。
+    :if ($checkCertificate = "yes") do={
+        :set fetchResult [/tool/fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=yes output=user as-value]
+    } else={
+        :set fetchResult [/tool/fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=no output=user as-value]
+    }
 } do={
     :set fetchFailed true
     :log error ("DDNS：请求统一接口失败：" . $fetchError . "；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
