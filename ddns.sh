@@ -12,7 +12,7 @@
 # 如果 DDNS_IP 未设置：
 # - A 使用 DDNS_IPV4_URL 获取 IPv4
 # - AAAA 使用 DDNS_IPV6_URL 获取 IPv6
-# - 可将两个变量都设置为自建的 https://example.com/public-ip.php
+# - 默认使用公共纯文本 IP 服务，可通过 DDNS_IPV4_URL / DDNS_IPV6_URL 替换
 
 set -eu
 
