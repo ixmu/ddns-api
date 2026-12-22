@@ -94,7 +94,7 @@ DNSPod 示例：
 
 ## RouterOS 调用
 
-`routeros-ddns.rsc` 是完整的 RouterOS v7 脚本，支持阿里云 DNS、DNSPod 和华为云 DNS，以及 A / AAAA 记录。脚本会从指定接口读取地址，校验服务商配置，使用 HTTPS POST 调用统一 `api.php`，并在连续执行时缓存上一次成功的 IP。
+`routeros-ddns.rsc` 是简化的 RouterOS v7 脚本，支持阿里云 DNS、DNSPod 和华为云 DNS，以及 A / AAAA 记录。脚本从指定接口读取地址，使用 HTTPS POST 调用统一 `api.php`，并直接输出服务端响应。
 
 使用步骤：
 
@@ -114,7 +114,7 @@ DNSPod 示例：
 /tool/fetch url="https://www.ixmu.net/ddns/api.php" check-certificate=no output=user
 ```
 
-脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 必须填写带引号的字符串 `"yes"` 或 `"no"`，不能填写布尔值 `true` 或 `false`，否则 `/tool/fetch` 会提示 `input does not match any value of check-certificate`。生产环境保持 `"yes"`；仅在排查证书/CA 问题时临时改为 `"no"`，确认原因后恢复为 `"yes"`。
+脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录服务端响应。脚本中的 `check-certificate=yes` 使用固定字面量，避免 RouterOS 将变量转换成 `true`。如果需要临时排查证书问题，可将该处改为 `check-certificate=no`。
 
 如果 Winbox 只显示“DDNS 请求失败”，请先查看 `Log` 中同一时间的 `DDNS：请求统一接口失败：...` 记录。也可以在 RouterOS 终端直接测试接口：
 
