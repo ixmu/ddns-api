@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-/** Provider-specific DDNS implementation. Loaded by index.php. */
+/** Provider-specific DDNS implementation. Loaded by api.php. */
 
 require_once __DIR__ . '/../lib/common.php';
 

@@ -6,9 +6,9 @@ declare(strict_types=1);
  * DDNS Unified Console
  * PHP 8.1+, requires cURL.
  *
- * GET  /index.php              plain-text request log
- * POST /index.php (JSON)       {"action":"update", ...}
- * POST /index.php (form data)  compatible with RouterOS / simple clients
+ * GET  /api.php                plain-text request log
+ * POST /api.php (JSON)         {"action":"update", ...}
+ * POST /api.php (form data)    compatible with RouterOS / simple clients
  */
 
 ini_set('display_errors', '0');
@@ -121,7 +121,7 @@ function updateRecord(array $input): array
 
 function requestLogContext(array $input = []): array
 {
-    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/index.php');
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/api.php');
     $userAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
     $proxyAddress = validIp((string) ($_SERVER['REMOTE_ADDR'] ?? '')) ?? '';
     $clientAddress = requestClientIp();

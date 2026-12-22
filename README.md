@@ -16,7 +16,7 @@
 统一入口负责请求校验和 provider 路由；每家 DNS 运营商的 API 签名与记录更新逻辑位于独立文件，共享 HTTP、JSON、日志和 IP 比较逻辑位于 `lib/common.php`。
 
 ```text
-index.php
+api.php
 lib/common.php
 providers/aliyun.php
 providers/dnspod.php
@@ -26,16 +26,16 @@ ddns.sh                    # Linux/macOS Shell 客户端
 wordpress/template-ddns-api.php  # WordPress DDNS API 调测页面模板
 ```
 
-新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `index.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
+新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `api.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
 
 ## 部署
 
-服务器需要 PHP 8.1+、cURL 扩展和 HTTPS。将 `index.php` 放到 Web 根目录。GET 请求仅输出纯文本请求日志，DDNS 更新通过 POST API 完成。
+服务器需要 PHP 8.1+、cURL 扩展和 HTTPS。将 `api.php` 放到 Web 根目录。GET 请求仅输出纯文本请求日志，DDNS 更新通过 POST API 完成。使用独立的 `api.php` 文件名可以避开 WordPress 伪静态对 `index.php` 的特殊处理。
 
 后端接口是同一个地址：
 
 ```http
-POST /index.php
+POST /api.php
 Content-Type: application/json
 ```
 
@@ -94,7 +94,7 @@ DNSPod 示例：
 
 ## RouterOS 调用
 
-`routeros-ddns.rsc` 是完整的 RouterOS v7 脚本，支持阿里云 DNS、DNSPod 和华为云 DNS，以及 A / AAAA 记录。脚本会从指定接口读取地址，校验服务商配置，使用 HTTPS POST 调用统一 `index.php`，并在连续执行时缓存上一次成功的 IP。
+`routeros-ddns.rsc` 是完整的 RouterOS v7 脚本，支持阿里云 DNS、DNSPod 和华为云 DNS，以及 A / AAAA 记录。脚本会从指定接口读取地址，校验服务商配置，使用 HTTPS POST 调用统一 `api.php`，并在连续执行时缓存上一次成功的 IP。
 
 使用步骤：
 
@@ -111,7 +111,7 @@ DNSPod 示例：
 也可以先用最小请求确认 HTTPS 与接口可达：
 
 ```routeros
-/tool/fetch url="https://www.ixmu.net/ddns/index.php" check-certificate=no output=user
+/tool/fetch url="https://www.ixmu.net/ddns/api.php" check-certificate=no output=user
 ```
 
 脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 默认是 `yes`，生产环境应保持开启；仅在排查证书问题时才临时改成 `no`，确认原因后恢复为 `yes`。
@@ -119,7 +119,7 @@ DNSPod 示例：
 如果 Winbox 只显示“DDNS 请求失败”，请先查看 `Log` 中同一时间的 `DDNS：请求统一接口失败：...` 记录。也可以在 RouterOS 终端直接测试接口：
 
 ```routeros
-/tool fetch url="https://你的域名/index.php" \
+/tool fetch url="https://你的域名/api.php" \
     http-method=post \
     http-header-field="Content-Type: application/x-www-form-urlencoded" \
     http-data="action=update&provider=aliyun&domain=example.com&record=home&type=A&ip=203.0.113.10&ttl=600" \
@@ -135,7 +135,7 @@ DNSPod 示例：
 3. 不要把真实凭据写入仓库、截图、日志或 RouterOS 的公开导出文件。
 4. 华为云默认区域是 `cn-north-4`，如果域名 Zone 在其他区域，请修改 `region` 或直接填写 `endpoint`。
 
-`routeros-ddns.rsc` 和 `ddns.sh` 都调用统一 `index.php`，新部署可直接按运行环境选择对应脚本。
+`routeros-ddns.rsc` 和 `ddns.sh` 都调用统一 `api.php`，新部署可直接按运行环境选择对应脚本。
 
 ## WordPress 调测页面
 
@@ -144,7 +144,7 @@ DNSPod 示例：
 安装步骤：
 
 1. 将 `wordpress/template-ddns-api.php` 复制到当前 WordPress 主题目录。
-2. 打开模板顶部的 `$ddns_index_path`，改成浏览器可访问的 DDNS API 地址，例如 `/ddns/index.php`。这里填写 URL 路径或完整 URL，不要填写服务器文件系统路径。
+2. 打开模板顶部的 `$ddns_index_path`，改成浏览器可访问的 DDNS API 地址，例如 `/ddns/api.php`。这里填写 URL 路径或完整 URL，不要填写服务器文件系统路径。
 3. 在 WordPress 后台新建页面，在“页面属性”中选择“DDNS API 调测”模板并发布。
 4. 通过页面表单选择阿里云 DNS、DNSPod 或华为云 DNS，填写参数后提交测试。
 
@@ -177,7 +177,7 @@ IPv6 查询要求运行 `ddns.sh` 的主机具备 IPv6 出站能力。RouterOS �
 阿里云示例：
 
 ```sh
-DDNS_API_URL=https://example.com/index.php \
+DDNS_API_URL=https://example.com/api.php \
 DDNS_PROVIDER=aliyun \
 DDNS_DOMAIN=example.com DDNS_RECORD=home DDNS_TYPE=A \
 DDNS_ALIYUN_ACCESS_KEY_ID=你的AccessKeyId \

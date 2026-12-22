@@ -2,7 +2,7 @@
 # DDNS Unified Console - POSIX shell client
 #
 # 通过环境变量配置，示例：
-#   DDNS_API_URL=https://example.com/index.php \
+#   DDNS_API_URL=https://example.com/api.php \
 #   DDNS_PROVIDER=aliyun \
 #   DDNS_DOMAIN=example.com DDNS_RECORD=home DDNS_TYPE=A \
 #   DDNS_ALIYUN_ACCESS_KEY_ID=xxx \
@@ -17,7 +17,7 @@
 
 set -eu
 
-API_URL=${DDNS_API_URL:-https://example.com/index.php}
+API_URL=${DDNS_API_URL:-https://example.com/api.php}
 PROVIDER=${DDNS_PROVIDER:-aliyun}
 DOMAIN=${DDNS_DOMAIN:-}
 RECORD=${DDNS_RECORD:-@}

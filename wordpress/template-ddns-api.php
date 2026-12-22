@@ -12,9 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * 浏览器可以访问的 DDNS API 地址。
  *
  * 请填写 URL 路径或完整 URL，不要填写服务器文件系统路径。
- * 例如：/ddns/index.php 或 https://ddns.example.com/index.php
+ * 例如：/ddns/api.php 或 https://ddns.example.com/api.php
  */
-$ddns_index_path = '/ddns/index.php';
+$ddns_index_path = '/ddns/api.php';
 
 get_header();
 ?>
