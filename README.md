@@ -23,6 +23,7 @@ providers/dnspod.php
 providers/huaweicloud.php
 routeros-ddns.rsc          # RouterOS v7 统一 DDNS 脚本
 ddns.sh                    # Linux/macOS Shell 客户端
+public-ip.php              # 纯文本公网 IP 接口，可过滤 IPIP/花生壳响应
 ```
 
 新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `index.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
@@ -110,6 +111,30 @@ DNSPod 示例：
 
 `routeros-ddns.rsc` 和 `ddns.sh` 都调用统一 `index.php`，新部署可直接按运行环境选择对应脚本。
 
+## 纯文本公网 IP 接口
+
+`public-ip.php` 可以部署在与客户端直接通信的 PHP 站点上，返回纯文本公网 IP，适合给 Shell 或 RouterOS 使用：
+
+```sh
+DDNS_IPV4_URL=https://example.com/public-ip.php
+DDNS_IPV6_URL=https://example.com/public-ip.php
+```
+
+接口默认返回请求来源地址 `REMOTE_ADDR`：
+
+```http
+GET /public-ip.php
+```
+
+它也可以代理并过滤 IPIP、花生壳接口中的多余文字：
+
+```http
+GET /public-ip.php?source=ipip&family=4
+GET /public-ip.php?source=oray&family=4
+GET /public-ip.php?source=auto&family=6
+```
+
+`source=ipip` 和 `source=oray` 返回的是 PHP 服务器访问上游时使用的公网 IP。RouterOS DDNS 建议使用默认的 `source=client`，这样接口返回的是 RouterOS 请求来源的公网地址。接口必须尽量绕过 CDN 或反向代理，否则 `REMOTE_ADDR` 可能是代理服务器地址。
 
 ## Shell 客户端
 

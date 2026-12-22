@@ -10,8 +10,9 @@
 #   ./ddns.sh
 #
 # 如果 DDNS_IP 未设置：
-# - A 使用 DDNS_IPV4_URL（默认 https://api.ipify.org）获取 IPv4
-# - AAAA 使用 DDNS_IPV6_URL（默认 https://api64.ipify.org）获取 IPv6
+# - A 使用 DDNS_IPV4_URL 获取 IPv4
+# - AAAA 使用 DDNS_IPV6_URL 获取 IPv6
+# - 可将两个变量都设置为自建的 https://example.com/public-ip.php
 
 set -eu
 
