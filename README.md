@@ -21,7 +21,6 @@ lib/common.php
 providers/aliyun.php
 providers/dnspod.php
 providers/huaweicloud.php
-alidns.php                 # 旧版阿里云兼容接口
 alidns.rsc                 # 旧版 RouterOS 脚本
 ```
 
@@ -107,4 +106,4 @@ RouterOS 只需要调用统一接口，成功响应为 JSON 中的 `ok: true`。
 3. 不要把真实凭据写入仓库、截图、日志或 RouterOS 的公开导出文件。
 4. 华为云默认区域是 `cn-north-4`，如果域名 Zone 在其他区域，请修改 `region` 或直接填写 `endpoint`。
 
-原有 `alidns.php` 和 `alidns.rsc` 保留作为旧版阿里云接口/脚本；新部署优先使用 `index.php`，这样前端和三家后端都走同一入口。
+`alidns.rsc` 作为旧版阿里云 RouterOS 脚本保留；新部署优先使用 `index.php`，这样前端和三家后端都走同一入口。
