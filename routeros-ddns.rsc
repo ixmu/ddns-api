@@ -16,7 +16,7 @@
 # 用户配置
 # ============================================================
 
-:local apiUrl "https://example.com/index.php"
+:local apiUrl "https://www.ixmu.net/ddns/index.php"
 # HTTPS 证书校验。生产环境保持 yes；仅排查证书/CA 问题时临时改为 no。
 :local checkCertificate yes
 :local provider "aliyun"
