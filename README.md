@@ -102,7 +102,19 @@ DNSPod 示例：
 2. 将 `routeros-ddns.rsc` 上传到 RouterOS 的 Files，然后导入到 System > Scripts。
 3. 手动执行确认日志正常，再通过 Scheduler 每 5 分钟运行一次。
 
-脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录服务端错误响应或网络错误。RouterOS 的 HTTPS 证书校验保持开启，生产环境不要改成 `check-certificate=no`。
+脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 返回的原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 默认是 `yes`，生产环境应保持开启；仅在排查证书问题时才临时改成 `no`，确认原因后恢复为 `yes`。
+
+如果 Winbox 只显示“DDNS 请求失败”，请先查看 `Log` 中同一时间的 `DDNS：请求统一接口失败：...` 记录。也可以在 RouterOS 终端直接测试接口：
+
+```routeros
+/tool fetch url="https://你的域名/index.php" \
+    http-method=post \
+    http-header-field="Content-Type: application/x-www-form-urlencoded" \
+    http-data="action=update&provider=aliyun&domain=example.com&record=home&type=A&ip=203.0.113.10&ttl=600" \
+    check-certificate=no output=user
+```
+
+如果 `check-certificate=no` 可以成功，而 `yes` 失败，通常是 RouterOS 缺少服务器证书链对应的根证书、系统时间不正确，或服务器/CDN 的证书链与设备不兼容。此时应修复证书链、导入正确 CA 或校准时间，不建议长期关闭校验。如果两种模式都失败，检查 `apiUrl` 是否是可从路由器访问的完整 HTTPS 地址（不要填写服务器文件系统路径或 WordPress 调测页面地址），以及 DNS、默认路由和防火墙。
 
 生产环境建议：
 

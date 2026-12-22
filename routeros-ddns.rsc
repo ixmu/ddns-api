@@ -17,6 +17,8 @@
 # ============================================================
 
 :local apiUrl "https://example.com/index.php"
+# HTTPS 证书校验。生产环境保持 yes；仅排查证书/CA 问题时临时改为 no。
+:local checkCertificate yes
 :local provider "aliyun"
 :local domain "example.com"
 :local record "home"
@@ -166,17 +168,18 @@
 # ============================================================
 
 :local fetchResult
-:local fetchSuccess false
+:local fetchError ""
+:local fetchFailed false
 
-:do {
-    :set fetchResult [/tool fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=yes output=user as-value]
-    :set fetchSuccess true
-} on-error={
-    :log error "DDNS：请求统一接口失败，请检查 URL、证书和网络"
+:onerror fetchError in={
+    :set fetchResult [/tool fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=$checkCertificate output=user as-value]
+} do={
+    :set fetchFailed true
+    :log error ("DDNS：请求统一接口失败：" . $fetchError . "；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
 }
 
-:if ($fetchSuccess = false) do={
-    :error "DDNS 请求失败"
+:if ($fetchFailed) do={
+    :error ("DDNS 请求失败：" . $fetchError)
 }
 
 :local fetchStatus ($fetchResult->"status")
