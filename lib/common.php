@@ -14,6 +14,79 @@ function appLog(string $message, array $context = []): void
     error_log('[DDNS] ' . date('c') . ' ' . $message . $suffix);
 }
 
+function validIp(string $value): ?string
+{
+    $value = trim($value, " \t\n\r\0\x0B\"'");
+    if ($value === '') {
+        return null;
+    }
+
+    if ($value[0] === '[') {
+        $end = strpos($value, ']');
+        if ($end !== false) {
+            $value = substr($value, 1, $end - 1);
+        }
+    } elseif (substr_count($value, ':') === 1) {
+        [$host, $port] = explode(':', $value, 2);
+        if (ctype_digit($port)) {
+            $value = $host;
+        }
+    }
+
+    return filter_var($value, FILTER_VALIDATE_IP) !== false ? $value : null;
+}
+
+function proxyHeadersTrusted(): bool
+{
+    $setting = strtolower(trim((string) getenv('DDNS_TRUST_PROXY_HEADERS')));
+    if ($setting === '') {
+        return true;
+    }
+    return in_array($setting, ['1', 'true', 'yes', 'on'], true);
+}
+
+function requestClientIp(): string
+{
+    $remoteAddress = validIp((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    if (!proxyHeadersTrusted()) {
+        return $remoteAddress ?? '';
+    }
+
+    $headers = [
+        'HTTP_CF_CONNECTING_IP',
+        'HTTP_TRUE_CLIENT_IP',
+        'HTTP_X_CLIENT_IP',
+        'HTTP_X_REAL_IP',
+        'HTTP_X_FORWARDED_FOR',
+        'HTTP_FORWARDED',
+    ];
+    foreach ($headers as $header) {
+        $value = trim((string) ($_SERVER[$header] ?? ''));
+        if ($value === '') {
+            continue;
+        }
+
+        if ($header === 'HTTP_FORWARDED') {
+            $candidates = [];
+            foreach (preg_split('/\s*[,;]\s*/', $value) ?: [] as $part) {
+                if (preg_match('/^for\s*=\s*(.+)$/i', $part, $matches)) {
+                    $candidates[] = $matches[1];
+                }
+            }
+        } else {
+            $candidates = preg_split('/\s*,\s*/', $value) ?: [];
+        }
+        foreach ($candidates as $candidate) {
+            $ip = validIp((string) $candidate);
+            if ($ip !== null) {
+                return $ip;
+            }
+        }
+    }
+
+    return $remoteAddress ?? '';
+}
+
 function jsonResponse(bool $ok, string $message, array $data = [], int $status = 200): never
 {
     http_response_code($status);

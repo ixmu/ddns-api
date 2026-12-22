@@ -78,7 +78,7 @@ function validateCommon(array $input): array
         fail('type 只支持 A 或 AAAA');
     }
     if ($ip === '') {
-        $ip = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        $ip = requestClientIp();
     }
     $flag = $type === 'A' ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
     if (!filter_var($ip, FILTER_VALIDATE_IP, $flag)) {
@@ -123,11 +123,14 @@ function requestLogContext(array $input = []): array
 {
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/index.php');
     $userAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $proxyAddress = validIp((string) ($_SERVER['REMOTE_ADDR'] ?? '')) ?? '';
+    $clientAddress = requestClientIp();
 
     return [
         'method' => strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
         'uri' => substr($uri, 0, 500),
-        'remote_addr' => (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+        'remote_addr' => $clientAddress,
+        ...($proxyAddress !== '' && $proxyAddress !== $clientAddress ? ['proxy_addr' => $proxyAddress] : []),
         'content_type' => (string) ($_SERVER['CONTENT_TYPE'] ?? ''),
         'content_length' => (int) ($_SERVER['CONTENT_LENGTH'] ?? 0),
         'user_agent' => substr($userAgent, 0, 300),

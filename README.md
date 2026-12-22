@@ -88,7 +88,9 @@ DNSPod 示例：
 }
 ```
 
-`ip` 省略时，服务端会使用请求来源地址。对于 AAAA 记录，建议由客户端显式传入公网 IPv6，因为服务端的 `REMOTE_ADDR` 可能是反向代理地址。
+`ip` 省略时，服务端会使用请求来源地址。服务端会优先读取常见 CDN / 反向代理头（`CF-Connecting-IP`、`True-Client-IP`、`X-Real-IP`、`X-Forwarded-For` 等），日志中的 `remote_addr` 是识别出的客户端地址，`proxy_addr` 是 PHP 直接看到的代理地址。对于 AAAA 记录，建议由客户端显式传入公网 IPv6，因为 CDN 或反向代理可能不会转发 IPv6 客户端地址。
+
+默认信任这些转发头，适合 API 只通过 CDN 或可信反向代理访问的部署。如果源站可以被公网直接访问，建议在 Web 服务器限制源站访问，或设置 `DDNS_TRUST_PROXY_HEADERS=0`，改为只使用 PHP 的 `REMOTE_ADDR`，避免客户端伪造转发头。
 
 ## RouterOS 调用
 
