@@ -55,11 +55,28 @@ function requestClientIp(): string
     $headers = [
         'HTTP_CF_CONNECTING_IP',
         'HTTP_TRUE_CLIENT_IP',
+        'HTTP_CDN_SRC_IP',
         'HTTP_X_CLIENT_IP',
         'HTTP_X_REAL_IP',
+        'HTTP_X_FORWARDED_CLIENT_IP',
+        'HTTP_X_ORIGINAL_FORWARDED_FOR',
         'HTTP_X_FORWARDED_FOR',
         'HTTP_FORWARDED',
     ];
+    $customHeaders = preg_split('/\s*,\s*/', trim((string) getenv('DDNS_CLIENT_IP_HEADERS'))) ?: [];
+    foreach (array_reverse($customHeaders) as $customHeader) {
+        $customHeader = strtoupper(trim($customHeader));
+        if ($customHeader === '') {
+            continue;
+        }
+        $customHeader = preg_replace('/[^A-Z0-9_]/', '_', $customHeader) ?? '';
+        if ($customHeader !== '' && !str_starts_with($customHeader, 'HTTP_')) {
+            $customHeader = 'HTTP_' . $customHeader;
+        }
+        if ($customHeader !== '' && !in_array($customHeader, $headers, true)) {
+            array_unshift($headers, $customHeader);
+        }
+    }
     foreach ($headers as $header) {
         $value = trim((string) ($_SERVER[$header] ?? ''));
         if ($value === '') {
