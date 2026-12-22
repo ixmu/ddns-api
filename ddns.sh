@@ -12,7 +12,8 @@
 # 如果 DDNS_IP 未设置：
 # - A 使用 DDNS_IPV4_URL 获取 IPv4
 # - AAAA 使用 DDNS_IPV6_URL 获取 IPv6
-# - 默认使用公共纯文本 IP 服务，可通过 DDNS_IPV4_URL / DDNS_IPV6_URL 替换
+# - 默认使用 IPIP 公网 IP 服务，可通过 DDNS_IPV4_URL / DDNS_IPV6_URL 替换
+# - IPIP 的 JSON 响应和纯文本响应都会提取为单独的 IP
 
 set -eu
 
@@ -35,8 +36,8 @@ HUAWEI_ENDPOINT=${DDNS_HUAWEI_ENDPOINT:-}
 
 CONNECT_TIMEOUT=${DDNS_CONNECT_TIMEOUT:-10}
 TIMEOUT=${DDNS_TIMEOUT:-30}
-IPV4_URL=${DDNS_IPV4_URL:-https://api.ipify.org}
-IPV6_URL=${DDNS_IPV6_URL:-https://api64.ipify.org}
+IPV4_URL=${DDNS_IPV4_URL:-https://myip.ipip.net/json}
+IPV6_URL=${DDNS_IPV6_URL:-https://myip.ipip.net/json}
 
 fail() {
     printf 'DDNS: %s\n' "$*" >&2
@@ -46,6 +47,45 @@ fail() {
 [ -n "$DOMAIN" ] || fail 'DDNS_DOMAIN 不能为空'
 [ "$TYPE" = 'A' ] || [ "$TYPE" = 'AAAA' ] || fail 'DDNS_TYPE 只能是 A 或 AAAA'
 [ "$PROVIDER" = 'aliyun' ] || [ "$PROVIDER" = 'dnspod' ] || [ "$PROVIDER" = 'huaweicloud' ] || fail 'DDNS_PROVIDER 只能是 aliyun、dnspod 或 huaweicloud'
+
+extract_ip() {
+    response=$1
+    parsed=$(printf '%s' "$response" | sed -n 's/.*"ip"[[:space:]]*:[[:space:]]*"\([^" ]*\)".*/\1/p' | head -n 1)
+
+    if [ -z "$parsed" ]; then
+        if [ "$TYPE" = 'A' ]; then
+            parsed=$(printf '%s' "$response" | sed -n \
+                -e 's/.*当前 IP[：:][[:space:]]*\([0-9][0-9.]*\).*/\1/p' \
+                -e 's/.*Current IP Address:[[:space:]]*\([0-9][0-9.]*\).*/\1/p' \
+                -e 's/^[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' | head -n 1)
+        else
+            parsed=$(printf '%s' "$response" | sed -n \
+                -e 's/.*当前 IP[：:][[:space:]]*\([0-9A-Fa-f:]*\).*/\1/p' \
+                -e 's/.*Current IP Address:[[:space:]]*\([0-9A-Fa-f:]*\).*/\1/p' \
+                -e 's/^[[:space:]]*\([0-9A-Fa-f:]*\)[[:space:]]*$/\1/p' | head -n 1)
+        fi
+    fi
+
+    if [ "$TYPE" = 'A' ]; then
+        printf '%s' "$parsed" | awk '
+            /^[0-9]+([.][0-9]+){3}$/ {
+                count = split($0, octet, ".")
+                for (i = 1; i <= count; i++) {
+                    if (octet[i] > 255) exit 1
+                }
+                print
+                found = 1
+            }
+            END { exit(found ? 0 : 1) }
+        ' || fail '公网 IPv4 响应中没有有效 IP，请设置 DDNS_IP'
+    else
+        case "$parsed" in
+            *[!0-9A-Fa-f:]*|'') fail '公网 IPv6 响应中没有有效 IP，请设置 DDNS_IP' ;;
+            *:*) printf '%s' "$parsed" ;;
+            *) fail '公网 IPv6 响应中没有有效 IP，请设置 DDNS_IP' ;;
+        esac
+    fi
+}
 
 if [ -z "$IP" ]; then
     if [ "$TYPE" = 'A' ]; then
@@ -57,7 +97,7 @@ if [ -z "$IP" ]; then
             --connect-timeout "$CONNECT_TIMEOUT" --max-time "$TIMEOUT" "$IPV6_URL") \
             || fail '获取公网 IPv6 失败，请设置 DDNS_IP'
     fi
-    IP=$(printf '%s' "$IP" | tr -d '\r\n')
+    IP=$(extract_ip "$IP")
 fi
 
 [ -n "$IP" ] || fail 'DDNS_IP 不能为空'

@@ -112,10 +112,12 @@ DNSPod 示例：
 
 ## 公网 IP 获取
 
-项目不自建公网 IP 中转接口。Shell 客户端直接调用公共纯文本 IP 服务：
+项目不自建公网 IP 中转接口。Shell 客户端默认调用 IPIP 的公共查询服务：
 
-- IPv4 默认使用 `https://api.ipify.org`
-- IPv6 默认使用 `https://api64.ipify.org`
+- IPv4 默认使用 `https://myip.ipip.net/json`
+- IPv6 默认使用 `https://myip.ipip.net/json`
+
+IPIP 接口返回 JSON，Shell 客户端会提取 `data.ip` 字段；同时兼容返回纯文本 IP、`当前 IP：...` 和 `Current IP Address: ...` 的服务响应。这样可以直接替换为其他服务，不需要把地理位置等多余内容提交给 DDNS API。
 
 如果当前网络访问某个服务不稳定，可以通过环境变量替换：
 
@@ -130,7 +132,7 @@ IPv6 查询要求运行 `ddns.sh` 的主机具备 IPv6 出站能力。RouterOS �
 
 ## Shell 客户端
 
-`ddns.sh` 是 POSIX Shell 脚本，适合 Linux、macOS、NAS 和定时任务。它使用 `curl` 调用统一接口；未设置 `DDNS_IP` 时，会分别通过公共服务 `DDNS_IPV4_URL` 或 `DDNS_IPV6_URL` 获取公网地址。
+`ddns.sh` 是 POSIX Shell 脚本，适合 Linux、macOS、NAS 和定时任务。它使用 `curl` 调用统一接口；未设置 `DDNS_IP` 时，会分别通过 `DDNS_IPV4_URL` 或 `DDNS_IPV6_URL` 获取公网地址，并从 IPIP JSON 或其他常见响应格式中提取纯 IP。
 
 阿里云示例：
 
