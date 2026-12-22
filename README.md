@@ -1,12 +1,15 @@
 # DDNS Unified Console
 
-这是一个不依赖框架的 PHP 8.1+ 统一 DDNS 前后端，提供一个页面和一个 JSON 接口，支持：
+一个轻量、无框架的 PHP 统一 DDNS 管理面板和 API，将阿里云 DNS、DNSPod、华为云 DNS 接入同一个前后端入口。它适合家庭宽带、云服务器和 RouterOS 等场景，用于在公网 IP 变化后自动维护域名解析记录。
 
-- 阿里云 DNS：AccessKey ID / AccessKey Secret
-- DNSPod：API Token（`login_token`）
-- 华为云 DNS：AK / SK / Region
-- A、AAAA 记录
-- 记录不存在时创建，IP 未变化时跳过，IP 变化时更新
+项目提供浏览器管理页面和 JSON 接口，支持：
+
+- 阿里云 DNS、DNSPod、华为云 DNS
+- IPv4 A 记录和 IPv6 AAAA 记录
+- DNS 记录不存在时自动创建
+- IP 未变化时跳过更新，减少无效 API 请求
+- 统一参数校验、错误响应和日志处理
+- 每家 DNS 运营商使用独立 provider 适配器，方便继续扩展其他服务商
 
 ## 目录结构
 
