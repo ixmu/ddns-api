@@ -168,17 +168,18 @@
 # ============================================================
 
 :local fetchResult
+:local fetchError ""
 :local fetchFailed false
 
-:do {
+:onerror fetchError in={
     :set fetchResult [/tool/fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=$checkCertificate output=user as-value]
-} on-error={
+} do={
     :set fetchFailed true
-    :log error ("DDNS：请求统一接口失败；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
+    :log error ("DDNS：请求统一接口失败：" . $fetchError . "；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
 }
 
 :if ($fetchFailed) do={
-    :error "DDNS 请求失败，请检查 URL、证书和网络"
+    :error ("DDNS 请求失败：" . $fetchError)
 }
 
 :local fetchStatus ($fetchResult->"status")
