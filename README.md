@@ -102,7 +102,19 @@ DNSPod 示例：
 2. 将 `routeros-ddns.rsc` 上传到 RouterOS 的 Files，然后导入到 System > Scripts。
 3. 手动执行确认日志正常，再通过 Scheduler 每 5 分钟运行一次。
 
-脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录 RouterOS 返回的原始错误、请求 URL 和证书校验状态。顶部的 `checkCertificate` 默认是 `yes`，生产环境应保持开启；仅在排查证书问题时才临时改成 `no`，确认原因后恢复为 `yes`。
+如果 Winbox 提示 `expected closing brace`，先在 RouterOS 终端使用导入干运行检查脚本语法，不会修改配置：
+
+```routeros
+/import routeros-ddns.rsc verbose=yes dry-run
+```
+
+也可以先用最小请求确认 HTTPS 与接口可达：
+
+```routeros
+/tool/fetch url="https://www.ixmu.net/ddns/index.php" check-certificate=no output=user
+```
+
+脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录请求 URL 和证书校验状态。顶部的 `checkCertificate` 默认是 `yes`，生产环境应保持开启；仅在排查证书问题时才临时改成 `no`，确认原因后恢复为 `yes`。
 
 如果 Winbox 只显示“DDNS 请求失败”，请先查看 `Log` 中同一时间的 `DDNS：请求统一接口失败：...` 记录。也可以在 RouterOS 终端直接测试接口：
 

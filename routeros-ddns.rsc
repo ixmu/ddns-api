@@ -26,8 +26,8 @@
 :local ttl "600"
 
 # 从哪个接口读取地址。PPPoE、DHCP 或 VLAN 接口都可以填写接口名。
-:local ipv4Interface "pppoe-out1"
-:local ipv6Interface "pppoe-out1"
+:local ipvFourInterface "pppoe-out1"
+:local ipvSixInterface "pppoe-out1"
 
 # 阿里云 DNS
 :local aliyunAccessKeyId ""
@@ -73,12 +73,12 @@
 :local currentIp ""
 
 :if ($dnsType = "A") do={
-    :foreach addressId in=[/ip address find where interface=$ipv4Interface] do={
+    :foreach addressId in=[/ip/address/find where interface=$ipvFourInterface] do={
         :if ($currentIp = "") do={
-            :local disabled [/ip address get $addressId disabled]
-            :local invalid [/ip address get $addressId invalid]
+            :local disabled [/ip/address/get $addressId disabled]
+            :local invalid [/ip/address/get $addressId invalid]
             :if (($disabled = false) && ($invalid = false)) do={
-                :local addressWithPrefix [/ip address get $addressId address]
+                :local addressWithPrefix [/ip/address/get $addressId address]
                 :local slashPosition [:find $addressWithPrefix "/"]
                 :if ($slashPosition != nil) do={
                     :set currentIp [:pick $addressWithPrefix 0 $slashPosition]
@@ -91,12 +91,12 @@
 }
 
 :if ($dnsType = "AAAA") do={
-    :foreach addressId in=[/ipv6 address find where interface=$ipv6Interface] do={
+    :foreach addressId in=[/ipv6/address/find where interface=$ipvSixInterface] do={
         :if ($currentIp = "") do={
-            :local disabled [/ipv6 address get $addressId disabled]
-            :local invalid [/ipv6 address get $addressId invalid]
+            :local disabled [/ipv6/address/get $addressId disabled]
+            :local invalid [/ipv6/address/get $addressId invalid]
             :if (($disabled = false) && ($invalid = false)) do={
-                :local candidate [/ipv6 address get $addressId address]
+                :local candidate [/ipv6/address/get $addressId address]
                 :local slashPosition [:find $candidate "/"]
                 :if ($slashPosition != nil) do={
                     :set candidate [:pick $candidate 0 $slashPosition]
@@ -168,18 +168,17 @@
 # ============================================================
 
 :local fetchResult
-:local fetchError ""
 :local fetchFailed false
 
-:onerror fetchError in={
-    :set fetchResult [/tool fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=$checkCertificate output=user as-value]
-} do={
+:do {
+    :set fetchResult [/tool/fetch url=$apiUrl http-method=post http-header-field="Content-Type: application/x-www-form-urlencoded" http-data=$postData check-certificate=$checkCertificate output=user as-value]
+} on-error={
     :set fetchFailed true
-    :log error ("DDNS：请求统一接口失败：" . $fetchError . "；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
+    :log error ("DDNS：请求统一接口失败；URL=" . $apiUrl . "；check-certificate=" . $checkCertificate)
 }
 
 :if ($fetchFailed) do={
-    :error ("DDNS 请求失败：" . $fetchError)
+    :error "DDNS 请求失败，请检查 URL、证书和网络"
 }
 
 :local fetchStatus ($fetchResult->"status")
