@@ -3,176 +3,260 @@
 declare(strict_types=1);
 
 /**
- * DDNS Unified Console
- * PHP 8.1+, requires cURL.
+ * Minimal Aliyun DNS DDNS API.
  *
- * GET  /api.php                plain-text request log
- * POST /api.php (JSON)         {"action":"update", ...}
- * POST /api.php (form data)    compatible with RouterOS / simple clients
+ * The client must submit the address explicitly in POST field `ip`.
+ * This endpoint never derives an address from REMOTE_ADDR or proxy headers.
  */
 
-ini_set('display_errors', '0');
-ini_set('display_startup_errors', '0');
-ini_set('log_errors', '1');
-error_reporting(E_ALL);
+const ALIYUN_ENDPOINT = 'https://alidns.aliyuncs.com/';
+const ALIYUN_VERSION = '2015-01-09';
+const REQUEST_TIMEOUT = 15;
 
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: same-origin');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Content-Type: application/json; charset=utf-8');
 
-const APP_NAME = 'DDNS Unified Console';
-const MAX_BODY_BYTES = 1024 * 1024;
-
-require_once __DIR__ . '/lib/common.php';
-
-function requestPayload(): array
+function respond(bool $ok, string $message, array $data = [], int $status = 200): never
 {
-    $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
-    if (str_contains($contentType, 'application/json')) {
-        $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        if ($length > MAX_BODY_BYTES) {
-            fail('请求体过大', 413);
-        }
-        $raw = file_get_contents('php://input');
-        if ($raw === false || trim($raw) === '') {
-            return [];
-        }
-        try {
-            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            fail('JSON 请求格式错误');
-        }
-        return is_array($data) ? $data : [];
-    }
-    return is_array($_POST) ? $_POST : [];
-}
-
-function validateCommon(array $input): array
-{
-    $provider = strtolower(stringField($input, 'provider'));
-    $provider = [
-        'aliyundns' => 'aliyun',
-        'aliyun_dns' => 'aliyun',
-        'huawei' => 'huaweicloud',
-        'huawei_cloud' => 'huaweicloud',
-        'huaweicloud_dns' => 'huaweicloud',
-    ][$provider] ?? $provider;
-    if (!in_array($provider, ['aliyun', 'dnspod', 'huaweicloud'], true)) {
-        fail('provider 只能是 aliyun、dnspod 或 huaweicloud');
-    }
-
-    $domain = strtolower(trim(stringField($input, 'domain'), " .\t\n\r\0\x0B"));
-    $record = strtolower(stringField($input, 'record'));
-    $type = strtoupper(stringField($input, 'type', 'A'));
-    $ip = stringField($input, 'ip');
-    $ttl = (int) stringField($input, 'ttl', '600');
-
-    $domainPattern = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i';
-    if (!preg_match($domainPattern, $domain)) {
-        fail('domain 域名格式不合法');
-    }
-    if (!preg_match('/^(?:@|(?:\*|[a-z0-9_-]+)(?:\.[a-z0-9_-]+)*)$/i', $record)) {
-        fail('record 主机记录格式不合法');
-    }
-    if (!in_array($type, ['A', 'AAAA'], true)) {
-        fail('type 只支持 A 或 AAAA');
-    }
-    if ($ip === '') {
-        $ip = requestClientIp();
-    }
-    $flag = $type === 'A' ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
-    if (!filter_var($ip, FILTER_VALIDATE_IP, $flag)) {
-        fail(($type === 'A' ? 'IPv4' : 'IPv6') . ' 地址格式不合法');
-    }
-    if ($ttl < 1 || $ttl > 86400) {
-        fail('TTL 必须在 1 到 86400 秒之间');
-    }
-
-    return compact('provider', 'domain', 'record', 'type', 'ip', 'ttl');
-}
-
-require_once __DIR__ . '/providers/aliyun.php';
-require_once __DIR__ . '/providers/dnspod.php';
-require_once __DIR__ . '/providers/huaweicloud.php';
-
-function updateRecord(array $input): array
-{
-    $common = validateCommon($input);
-    $result = match ($common['provider']) {
-        'aliyun' => updateAliyun($input, $common),
-        'dnspod' => updateDnspod($input, $common),
-        'huaweicloud' => updateHuaweiCloud($input, $common),
-    };
-    $messages = [
-        'created' => '记录创建成功',
-        'updated' => '记录更新成功',
-        'unchanged' => '记录无变化，无需更新',
-    ];
-    return [
-        ...$result,
-        'provider' => $common['provider'],
-        'domain' => $common['domain'],
-        'record' => $common['record'],
-        'type' => $common['type'],
-        'ip' => $common['ip'],
-        'message' => $messages[$result['action']] . '：' . $common['record'] . '.' . $common['domain'] . ' → ' . $common['ip'],
-    ];
-}
-
-function requestLogContext(array $input = []): array
-{
-    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/api.php');
-    $userAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
-    $proxyAddress = validIp((string) ($_SERVER['REMOTE_ADDR'] ?? '')) ?? '';
-    $clientAddress = requestClientIp();
-
-    return [
-        'method' => strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
-        'uri' => substr($uri, 0, 500),
-        'remote_addr' => $clientAddress,
-        ...($proxyAddress !== '' && $proxyAddress !== $clientAddress ? ['proxy_addr' => $proxyAddress] : []),
-        'content_type' => (string) ($_SERVER['CONTENT_TYPE'] ?? ''),
-        'content_length' => (int) ($_SERVER['CONTENT_LENGTH'] ?? 0),
-        'user_agent' => substr($userAgent, 0, 300),
-        'action' => stringField($input, 'action', 'update'),
-        'provider' => stringField($input, 'provider'),
-        'domain' => stringField($input, 'domain'),
-        'record' => stringField($input, 'record'),
-        'type' => strtoupper(stringField($input, 'type')),
-    ];
-}
-
-$requestMethod = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-$requestLog = requestLogContext();
-appLog('收到请求', $requestLog);
-
-if ($requestMethod !== 'POST') {
-    header('Content-Type: text/plain; charset=utf-8');
-    echo "DDNS API request log\n";
-    foreach ($requestLog as $name => $value) {
-        if ($value === '') {
-            continue;
-        }
-        echo $name . ': ' . (is_scalar($value) ? (string) $value : json_encode($value)) . "\n";
-    }
+    http_response_code($status);
+    echo json_encode(
+        ['ok' => $ok, 'message' => $message] + $data,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
     exit;
 }
 
-try {
-    $input = requestPayload();
-    appLog('DDNS 更新参数', requestLogContext($input));
-    if (stringField($input, 'action', 'update') !== 'update') {
-        fail('暂只支持 update 操作');
+function requestField(string $name, string $default = ''): string
+{
+    $value = $_POST[$name] ?? $default;
+    return is_string($value) ? trim($value) : $default;
+}
+
+function aliyunEncode(string $value): string
+{
+    return str_replace(['+', '*', '%7E'], ['%20', '%2A', '~'], rawurlencode($value));
+}
+
+function aliyunSignature(array $parameters, string $secret): string
+{
+    ksort($parameters);
+    $canonical = [];
+
+    foreach ($parameters as $key => $value) {
+        $canonical[] = aliyunEncode((string) $key) . '=' . aliyunEncode((string) $value);
     }
-    $result = updateRecord($input);
-    jsonResponse(true, $result['message'], $result);
-} catch (RuntimeException $exception) {
-    appLog($exception->getMessage(), requestLogContext($input ?? []));
-    jsonResponse(false, $exception->getMessage(), [], 502);
-} catch (Throwable $exception) {
-    appLog('未处理异常', [
-        ...requestLogContext($input ?? []),
-        'error' => $exception->getMessage(),
+
+    $stringToSign = 'POST&%2F&' . aliyunEncode(implode('&', $canonical));
+    return base64_encode(hash_hmac('sha1', $stringToSign, $secret . '&', true));
+}
+
+/** @return array<string, mixed> */
+function aliyunRequest(string $accessKeyId, string $accessKeySecret, array $parameters): array
+{
+    $parameters += [
+        'Format' => 'JSON',
+        'SignatureMethod' => 'HMAC-SHA1',
+        'SignatureNonce' => bin2hex(random_bytes(16)),
+        'SignatureVersion' => '1.0',
+        'AccessKeyId' => $accessKeyId,
+        'Version' => ALIYUN_VERSION,
+        'Timestamp' => gmdate('Y-m-d\\TH:i:s\\Z'),
+    ];
+    $parameters['Signature'] = aliyunSignature($parameters, $accessKeySecret);
+
+    $query = http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+    $handle = curl_init(ALIYUN_ENDPOINT . '?' . $query);
+    if ($handle === false) {
+        throw new RuntimeException('无法初始化 HTTPS 请求');
+    }
+
+    curl_setopt_array($handle, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => '',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => REQUEST_TIMEOUT,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => ['Accept: application/json'],
     ]);
-    jsonResponse(false, '服务器内部错误，请查看日志', [], 500);
+
+    $body = curl_exec($handle);
+    $error = curl_error($handle);
+    $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+
+    if ($body === false || $error !== '') {
+        throw new RuntimeException('阿里云 HTTPS 请求失败');
+    }
+
+    $result = json_decode($body, true);
+    if (!is_array($result)) {
+        throw new RuntimeException('阿里云返回了无效响应');
+    }
+
+    if ($status < 200 || $status >= 300 || isset($result['Code'])) {
+        $code = is_scalar($result['Code'] ?? null) ? (string) $result['Code'] : '';
+        $message = is_scalar($result['Message'] ?? null) ? (string) $result['Message'] : '';
+        error_log('AliDNS API error: ' . $code . ' ' . $message);
+        throw new RuntimeException('阿里云 DNS 请求失败');
+    }
+
+    return $result;
+}
+
+function validDomain(string $domain): bool
+{
+    $pattern = '/^(?=.{1,253}\\.?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i';
+
+    return strlen($domain) <= 253
+        && preg_match($pattern, rtrim($domain, '.')) === 1;
+}
+
+function validRecord(string $record): bool
+{
+    return $record === '@'
+        || preg_match('/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i', $record) === 1;
+}
+
+function sameIp(string $left, string $right): bool
+{
+    $leftPacked = @inet_pton($left);
+    $rightPacked = @inet_pton($right);
+    return $leftPacked !== false && $leftPacked === $rightPacked;
+}
+
+function updateRecord(
+    string $accessKeyId,
+    string $accessKeySecret,
+    string $domain,
+    string $record,
+    string $type,
+    string $ip,
+    int $ttl
+): array {
+    $records = aliyunRequest($accessKeyId, $accessKeySecret, [
+        'Action' => 'DescribeDomainRecords',
+        'DomainName' => $domain,
+        'RRKeyWord' => $record,
+        'Type' => $type,
+        'Line' => 'default',
+        'PageSize' => '100',
+        'PageNumber' => '1',
+    ]);
+
+    $matched = null;
+    foreach (($records['DomainRecords']['Record'] ?? []) as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+
+        $itemRecord = strtoupper((string) ($item['RR'] ?? ''));
+        $itemType = strtoupper((string) ($item['Type'] ?? ''));
+        $itemLine = strtolower((string) ($item['Line'] ?? 'default'));
+
+        if ($itemRecord === strtoupper($record) && $itemType === $type && $itemLine === 'default') {
+            $matched = $item;
+            break;
+        }
+    }
+
+    if ($matched === null) {
+        $created = aliyunRequest($accessKeyId, $accessKeySecret, [
+            'Action' => 'AddDomainRecord',
+            'DomainName' => $domain,
+            'RR' => $record,
+            'Type' => $type,
+            'Value' => $ip,
+            'TTL' => (string) $ttl,
+            'Line' => 'default',
+        ]);
+
+        if (empty($created['RecordId'])) {
+            throw new RuntimeException('阿里云记录创建失败');
+        }
+
+        return ['action' => 'created', 'record_id' => (string) $created['RecordId']];
+    }
+
+    $recordId = (string) ($matched['RecordId'] ?? '');
+    if ($recordId === '') {
+        throw new RuntimeException('阿里云记录缺少 RecordId');
+    }
+
+    if (sameIp((string) ($matched['Value'] ?? ''), $ip)) {
+        return ['action' => 'unchanged', 'record_id' => $recordId];
+    }
+
+    $updated = aliyunRequest($accessKeyId, $accessKeySecret, [
+        'Action' => 'UpdateDomainRecord',
+        'RecordId' => $recordId,
+        'RR' => $record,
+        'Type' => $type,
+        'Value' => $ip,
+        'TTL' => (string) $ttl,
+        'Line' => 'default',
+    ]);
+
+    if ((string) ($updated['RecordId'] ?? '') !== $recordId) {
+        throw new RuntimeException('阿里云记录更新失败');
+    }
+
+    return ['action' => 'updated', 'record_id' => $recordId];
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Allow: POST');
+    respond(false, '只接受 POST 请求', [], 405);
+}
+
+$accessKeyId = requestField('access_key_id');
+$accessKeySecret = requestField('access_key_secret');
+$domain = strtolower(rtrim(requestField('domain'), '.'));
+$record = requestField('record', '@');
+$type = strtoupper(requestField('type', 'A'));
+$ip = requestField('ip');
+$ttlText = requestField('ttl', '600');
+
+if ($accessKeyId === '' || $accessKeySecret === '') {
+    respond(false, '缺少阿里云 AccessKey ID 或 AccessKey Secret', [], 400);
+}
+if (!validDomain($domain)) {
+    respond(false, 'domain 无效', [], 400);
+}
+if (!validRecord($record)) {
+    respond(false, 'record 无效', [], 400);
+}
+if (!in_array($type, ['A', 'AAAA'], true)) {
+    respond(false, 'type 只能是 A 或 AAAA', [], 400);
+}
+if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6) === false) {
+    respond(false, 'ip 不是有效的 IPv4 或 IPv6 地址', [], 400);
+}
+if (($type === 'A' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false)
+    || ($type === 'AAAA' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false)) {
+    respond(false, 'type 与 ip 地址族不匹配', [], 400);
+}
+if (!ctype_digit($ttlText) || (int) $ttlText < 60 || (int) $ttlText > 86400) {
+    respond(false, 'ttl 必须是 60 到 86400 之间的整数', [], 400);
+}
+
+try {
+    $result = updateRecord(
+        $accessKeyId,
+        $accessKeySecret,
+        $domain,
+        $record,
+        $type,
+        $ip,
+        (int) $ttlText
+    );
+
+    respond(true, 'DDNS 更新完成', [
+        'type' => $type,
+        'ip' => $ip,
+        'action' => $result['action'],
+    ]);
+} catch (Throwable $exception) {
+    error_log('AliDNS DDNS error: ' . $exception->getMessage());
+    respond(false, $exception->getMessage(), [], 502);
 }
