@@ -8,6 +8,22 @@
 - A、AAAA 记录
 - 记录不存在时创建，IP 未变化时跳过，IP 变化时更新
 
+## 目录结构
+
+统一入口负责前端页面、请求校验和 provider 路由；每家 DNS 运营商的 API 签名与记录更新逻辑位于独立文件，共享 HTTP、JSON、日志和 IP 比较逻辑位于 `lib/common.php`。
+
+```text
+index.php
+lib/common.php
+providers/aliyun.php
+providers/dnspod.php
+providers/huaweicloud.php
+alidns.php                 # 旧版阿里云兼容接口
+alidns.rsc                 # 旧版 RouterOS 脚本
+```
+
+新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `index.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
+
 ## 部署
 
 服务器需要 PHP 8.1+、cURL 扩展和 HTTPS。将 `index.php` 放到 Web 根目录，访问它即可打开管理页面。
