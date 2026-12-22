@@ -21,7 +21,8 @@ lib/common.php
 providers/aliyun.php
 providers/dnspod.php
 providers/huaweicloud.php
-alidns.rsc                 # 旧版 RouterOS 脚本
+routeros-ddns.rsc          # RouterOS v7 统一 DDNS 脚本
+ddns.sh                    # Linux/macOS Shell 客户端
 ```
 
 新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `index.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
@@ -90,14 +91,15 @@ DNSPod 示例：
 
 ## RouterOS 调用
 
-RouterOS 只需要调用统一接口，成功响应为 JSON 中的 `ok: true`。例如：
+`routeros-ddns.rsc` 是完整的 RouterOS v7 脚本，支持阿里云 DNS、DNSPod 和华为云 DNS，以及 A / AAAA 记录。脚本会从指定接口读取地址，校验服务商配置，使用 HTTPS POST 调用统一 `index.php`，并在连续执行时缓存上一次成功的 IP。
 
-```routeros
-:local postData "{\"action\":\"update\",\"provider\":\"dnspod\",\"token\":\"账号ID,Token\",\"domain\":\"example.com\",\"record\":\"home\",\"type\":\"A\",\"ip\":\"$currentIp\",\"ttl\":600}"
-/tool fetch url="https://example.com/index.php" http-method=post \
-    http-header-field="Content-Type: application/json" \
-    http-data=$postData check-certificate=yes output=user
-```
+使用步骤：
+
+1. 打开脚本顶部的“用户配置”，填写 `apiUrl`、`provider`、域名、记录、接口和对应凭据。
+2. 将 `routeros-ddns.rsc` 上传到 RouterOS 的 Files，然后导入到 System > Scripts。
+3. 手动执行确认日志正常，再通过 Scheduler 每 5 分钟运行一次。
+
+脚本成功时会在 RouterOS 日志中记录服务端返回的 JSON；失败时会记录服务端错误响应或网络错误。RouterOS 的 HTTPS 证书校验保持开启，生产环境不要改成 `check-certificate=no`。
 
 生产环境建议：
 
@@ -106,4 +108,22 @@ RouterOS 只需要调用统一接口，成功响应为 JSON 中的 `ok: true`。
 3. 不要把真实凭据写入仓库、截图、日志或 RouterOS 的公开导出文件。
 4. 华为云默认区域是 `cn-north-4`，如果域名 Zone 在其他区域，请修改 `region` 或直接填写 `endpoint`。
 
-`alidns.rsc` 作为旧版阿里云 RouterOS 脚本保留；新部署优先使用 `index.php`，这样前端和三家后端都走同一入口。
+`routeros-ddns.rsc` 和 `ddns.sh` 都调用统一 `index.php`，新部署可直接按运行环境选择对应脚本。
+
+
+## Shell 客户端
+
+`ddns.sh` 是 POSIX Shell 脚本，适合 Linux、macOS、NAS 和定时任务。它使用 `curl` 调用统一接口；未设置 `DDNS_IP` 时，会分别通过 `DDNS_IPV4_URL` 或 `DDNS_IPV6_URL` 获取公网地址。
+
+阿里云示例：
+
+```sh
+DDNS_API_URL=https://example.com/index.php \
+DDNS_PROVIDER=aliyun \
+DDNS_DOMAIN=example.com DDNS_RECORD=home DDNS_TYPE=A \
+DDNS_ALIYUN_ACCESS_KEY_ID=你的AccessKeyId \
+DDNS_ALIYUN_ACCESS_KEY_SECRET=你的AccessKeySecret \
+./ddns.sh
+```
+
+DNSPod 和华为云分别使用 `DDNS_DNSPOD_TOKEN`、`DDNS_DNSPOD_LINE`，以及 `DDNS_HUAWEI_ACCESS_KEY`、`DDNS_HUAWEI_SECRET_KEY`、`DDNS_HUAWEI_REGION`、`DDNS_HUAWEI_ENDPOINT`。建议把这些变量放在权限为 `600` 的配置文件中，再由 cron 或 systemd 执行脚本。
