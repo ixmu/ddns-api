@@ -34,6 +34,9 @@ function fail(string $message, int $status = 400): never
 function stringField(array $data, string $name, string $default = ''): string
 {
     $value = $data[$name] ?? $default;
+    if (is_int($value) || is_float($value)) {
+        return trim((string) $value);
+    }
     return is_string($value) ? trim($value) : '';
 }
 

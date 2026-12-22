@@ -23,6 +23,7 @@ providers/dnspod.php
 providers/huaweicloud.php
 routeros-ddns.rsc          # RouterOS v7 统一 DDNS 脚本
 ddns.sh                    # Linux/macOS Shell 客户端
+wordpress/template-ddns-api.php  # WordPress DDNS API 调测页面模板
 ```
 
 新增 DNS 运营商时，只需要在 `providers/` 增加适配器，并在 `index.php` 的 provider 路由中注册它，不需要把不同运营商的签名代码混在统一入口中。
@@ -109,6 +110,19 @@ DNSPod 示例：
 4. 华为云默认区域是 `cn-north-4`，如果域名 Zone 在其他区域，请修改 `region` 或直接填写 `endpoint`。
 
 `routeros-ddns.rsc` 和 `ddns.sh` 都调用统一 `index.php`，新部署可直接按运行环境选择对应脚本。
+
+## WordPress 调测页面
+
+仓库提供 `wordpress/template-ddns-api.php`，这是一个 WordPress 页面模板，用于在网站主题中调测 DDNS API。模板沿用 `www.ixmu.net` 主题常见的 `site-content`、`content-area`、`site-main`、`blog-main` 和 `entry-content` 结构，并保留主题的页头和页脚。
+
+安装步骤：
+
+1. 将 `wordpress/template-ddns-api.php` 复制到当前 WordPress 主题目录。
+2. 打开模板顶部的 `$ddns_index_path`，改成浏览器可访问的 DDNS API 地址，例如 `/ddns/index.php`。这里填写 URL 路径或完整 URL，不要填写服务器文件系统路径。
+3. 在 WordPress 后台新建页面，在“页面属性”中选择“DDNS API 调测”模板并发布。
+4. 通过页面表单选择阿里云 DNS、DNSPod 或华为云 DNS，填写参数后提交测试。
+
+调测页面使用浏览器直接向 API 发送 JSON POST 请求，凭据不会写入 WordPress 或浏览器存储。跨域部署时需要在 API 服务器配置允许该页面来源的 CORS；同域或同源路径部署无需额外配置。生产环境应使用 HTTPS，并为 DNS 凭据设置最小权限。
 
 ## 公网 IP 获取
 
